@@ -1,0 +1,6 @@
+{
+  "name": "電流急急樂 — 童趣水彩陀螺儀冒險",
+  "description": "結合手機陀螺儀體感與水彩繪本風格的電流急急樂小遊戲，收錄簡易、一般、困難共 15 條軌道模型、4 款粉彩主題、6 張水彩風景背景與可愛動物角色，支援單機獨立前五名排行榜。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
