@@ -3,14 +3,16 @@ import { drawAnimalOnCanvas } from '../game/animals';
 import { soundEngine, triggerVibration } from '../game/audio';
 import { BACKGROUND_MAP, THEME_MAP } from '../game/themes';
 import { distanceToSegment, sampleTrackPoints } from '../game/tracks';
-import type {
-  AnimalId,
-  BackgroundId,
-  ControlMode,
-  LiveHudSnapshot,
-  Point,
-  ThemeId,
-  TrackDefinition,
+import {
+  GYRO_SENSITIVITY_META,
+  type AnimalId,
+  type BackgroundId,
+  type ControlMode,
+  type GyroSensitivity,
+  type LiveHudSnapshot,
+  type Point,
+  type ThemeId,
+  type TrackDefinition,
 } from '../game/types';
 
 interface Particle {
@@ -53,6 +55,7 @@ interface GameCanvasProps {
   backgroundId: BackgroundId;
   paused: boolean;
   gyroAuthorized: boolean;
+  gyroSensitivity: GyroSensitivity;
   calibrateSignal: number;
   restartSignal: number;
   finished: boolean;
@@ -88,6 +91,7 @@ export function GameCanvas({
   backgroundId,
   paused,
   gyroAuthorized,
+  gyroSensitivity,
   calibrateSignal,
   restartSignal,
   finished,
@@ -105,6 +109,7 @@ export function GameCanvas({
     backgroundId,
     paused,
     gyroAuthorized,
+    gyroSensitivity,
     finished,
     onHudUpdate,
     onVictory,
@@ -119,6 +124,7 @@ export function GameCanvas({
       backgroundId,
       paused,
       gyroAuthorized,
+      gyroSensitivity,
       finished,
       onHudUpdate,
       onVictory,
@@ -183,6 +189,7 @@ export function GameCanvas({
     let invulnWaitMove = true;
     let startedMoving = false;
     let victoryTriggered = false;
+    let edgeDanger = 0; // 0..1 warning glow near rail
     let dashOffset = 0;
     let blinkTimer = 2.4;
     let animTime = 0;
@@ -283,6 +290,7 @@ export function GameCanvas({
       invulnWaitMove = true;
       startedMoving = false;
       victoryTriggered = false;
+      edgeDanger = 0;
       pointerActive = false;
       particles.length = 0;
       floatingTexts.length = 0;
@@ -664,6 +672,19 @@ export function GameCanvas({
         }
       );
 
+      // Soft warm warning ring when getting close to the electrified edge
+      if (!invulnWaitMove && shockTimer <= 0 && countdownTimer <= 0 && edgeDanger > 0.72) {
+        const warnAlpha = Math.min(0.85, (edgeDanger - 0.72) / 0.28);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, playerRadius + 5.5, 0, Math.PI * 2);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.globalAlpha = warnAlpha;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Small ring showing current progress / safe start state
       if (invulnWaitMove && shockTimer <= 0 && countdownTimer <= 0) {
         ctx.save();
@@ -797,6 +818,7 @@ export function GameCanvas({
               py = startPoint.y;
               invulnWaitMove = true;
               startedMoving = false;
+              edgeDanger = 0;
               if (hasGyroSignal) {
                 baseBeta = rawBeta;
                 baseGamma = rawGamma;
@@ -809,6 +831,7 @@ export function GameCanvas({
             let targetVx = 0;
             let targetVy = 0;
             const maxSpeed = 300;
+            let usingGyroThisFrame = false;
 
             // 1. Keyboard input
             let kx = 0;
@@ -834,28 +857,52 @@ export function GameCanvas({
                 targetVy = (dy / dist) * speed;
               }
             } else if (hasGyroSignal) {
-              // 3. Smoothed gyroscope tilt control
-              const dBeta = rawBeta - baseBeta;
-              const dGamma = rawGamma - baseGamma;
-              const dead = 1.6;
+              // 3. Calm, tremor-filtered gyroscope tilt control with soft curve
+              usingGyroThisFrame = true;
+              const cfg =
+                GYRO_SENSITIVITY_META[propsRef.current.gyroSensitivity];
+              const wrapDelta = (cur: number, base: number) => {
+                let d = cur - base;
+                if (d > 180) d -= 360;
+                if (d < -180) d += 360;
+                return d;
+              };
+              const dBeta = wrapDelta(rawBeta, baseBeta);
+              const dGamma = wrapDelta(rawGamma, baseGamma);
               const mapAxis = (val: number) => {
-                if (Math.abs(val) < dead) return 0;
-                const signed = val > 0 ? val - dead : val + dead;
-                return Math.max(-1, Math.min(1, signed / 22));
+                const abs = Math.abs(val);
+                if (abs < cfg.deadzone) return 0;
+                const norm = Math.min(
+                  1,
+                  (abs - cfg.deadzone) / (cfg.maxTiltDeg - cfg.deadzone)
+                );
+                return Math.sign(val) * Math.pow(norm, cfg.curve);
               };
               const nx = mapAxis(dGamma);
               const ny = mapAxis(dBeta);
-              smoothGyroX += (nx - smoothGyroX) * Math.min(1, dt * 11);
-              smoothGyroY += (ny - smoothGyroY) * Math.min(1, dt * 11);
-              targetVx = smoothGyroX * maxSpeed;
-              targetVy = smoothGyroY * maxSpeed;
-              if (Math.abs(smoothGyroX) > 0.05 || Math.abs(smoothGyroY) > 0.05) {
+              const alpha = Math.min(1, dt * cfg.smoothing);
+              smoothGyroX += (nx - smoothGyroX) * alpha;
+              smoothGyroY += (ny - smoothGyroY) * alpha;
+
+              // Gently scale speed for narrower screens so phones stay super steady
+              const screenScale = Math.max(
+                0.78,
+                Math.min(1.08, Math.min(width, height) / 480)
+              );
+              const gyroSpeed = cfg.maxSpeed * screenScale;
+              targetVx = smoothGyroX * gyroSpeed;
+              targetVy = smoothGyroY * gyroSpeed;
+              if (Math.abs(smoothGyroX) > 0.04 || Math.abs(smoothGyroY) > 0.04) {
                 controlMode = 'gyro';
               }
             }
 
-            // Smooth velocity integration
-            const lerpFactor = pointerActive ? Math.min(1, dt * 20) : Math.min(1, dt * 14);
+            // Smooth velocity integration (gentler damping for gyro mode)
+            const lerpFactor = pointerActive
+              ? Math.min(1, dt * 20)
+              : usingGyroThisFrame
+              ? Math.min(1, dt * 7.5)
+              : Math.min(1, dt * 14);
             vx += (targetVx - vx) * lerpFactor;
             vy += (targetVy - vy) * lerpFactor;
 
@@ -893,11 +940,21 @@ export function GameCanvas({
               Math.min(1, (bestSegIdx + bestT) / Math.max(1, sampledPoints.length - 1))
             );
 
+            // Slightly more forgiving collision radius for phone gyroscope players
+            const allowed =
+              controlMode === 'gyro'
+                ? corridorHalf - playerRadius * 0.62
+                : corridorHalf - playerRadius * 0.82;
+            edgeDanger = invulnWaitMove
+              ? 0
+              : Math.max(0, Math.min(1, nearestDist / Math.max(1, allowed)));
+
             // Check victory at Goal Arch
             const distToGoal = Math.hypot(px - goalPoint.x, py - goalPoint.y);
             if (distToGoal <= corridorHalf * 0.92 && progress > 0.6) {
               victoryTriggered = true;
               progress = 1;
+              edgeDanger = 0;
               soundEngine.playVictory();
               triggerVibration([40, 40, 80]);
               spawnConfetti(goalPoint.x, goalPoint.y);
@@ -907,8 +964,6 @@ export function GameCanvas({
                 penaltySeconds,
               });
             } else if (!invulnWaitMove) {
-              // Check wall collision with tiny forgiveness margin for whiskers/ears
-              const allowed = corridorHalf - playerRadius * 0.82;
               if (nearestDist > allowed) {
                 handleCollision();
               }

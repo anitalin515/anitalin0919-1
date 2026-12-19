@@ -40,11 +40,13 @@ import { getTrackById, getTracksByDifficulty } from './game/tracks';
 import {
   DIFFICULTY_META,
   GENDER_LABELS,
+  GYRO_SENSITIVITY_META,
   type AnimalId,
   type BackgroundId,
   type Difficulty,
   type GameScreen,
   type Gender,
+  type GyroSensitivity,
   type LeaderboardEntry,
   type LiveHudSnapshot,
   type ThemeId,
@@ -86,6 +88,9 @@ export default function App() {
   );
   const [bgmEnabled, setBgmEnabled] = useState<boolean>(
     initialPrefs.bgmEnabled
+  );
+  const [gyroSensitivity, setGyroSensitivity] = useState<GyroSensitivity>(
+    initialPrefs.gyroSensitivity
   );
 
   // Player profile
@@ -151,8 +156,8 @@ export default function App() {
   // Apply theme token attribute to <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', themeId);
-    savePreferences({ themeId, sfxEnabled, bgmEnabled });
-  }, [themeId, sfxEnabled, bgmEnabled]);
+    savePreferences({ themeId, sfxEnabled, bgmEnabled, gyroSensitivity });
+  }, [themeId, sfxEnabled, bgmEnabled, gyroSensitivity]);
 
   useEffect(() => {
     soundEngine.setSfxEnabled(sfxEnabled);
@@ -822,6 +827,7 @@ export default function App() {
             backgroundId={backgroundId}
             paused={paused}
             gyroAuthorized={gyroAuthorized}
+            gyroSensitivity={gyroSensitivity}
             calibrateSignal={calibrateSignal}
             restartSignal={restartSignal}
             finished={Boolean(victory)}
@@ -1011,6 +1017,33 @@ export default function App() {
                           {bg.name}
                         </button>
                       ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-[var(--ink-muted)] mb-1.5">
+                      陀螺儀靈敏度
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(['low', 'medium', 'high'] as GyroSensitivity[]).map(
+                        (lv) => (
+                          <button
+                            key={lv}
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playClick();
+                              setGyroSensitivity(lv);
+                            }}
+                            className={`min-h-[38px] rounded-xl text-xs font-bold border cursor-pointer ${
+                              lv === gyroSensitivity
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                                : 'border-[var(--border)] bg-white/70 text-[var(--ink-muted)]'
+                            }`}
+                          >
+                            {GYRO_SENSITIVITY_META[lv].label}
+                          </button>
+                        )
+                      )}
                     </div>
                   </div>
                 </div>

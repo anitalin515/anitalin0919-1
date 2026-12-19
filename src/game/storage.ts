@@ -14,6 +14,7 @@ const DEFAULT_PREFS: GamePreferences = {
   themeId: 'sakura',
   sfxEnabled: true,
   bgmEnabled: true,
+  gyroSensitivity: 'medium',
 };
 
 function safeRead<T>(key: string, fallback: T): T {

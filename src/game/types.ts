@@ -97,11 +97,51 @@ export interface LeaderboardEntry {
   timestamp: number;
 }
 
+export type GyroSensitivity = 'low' | 'medium' | 'high';
+
 export interface GamePreferences {
   themeId: ThemeId;
   sfxEnabled: boolean;
   bgmEnabled: boolean;
+  gyroSensitivity: GyroSensitivity;
 }
+
+export const GYRO_SENSITIVITY_META: Record<
+  GyroSensitivity,
+  {
+    label: string;
+    deadzone: number;
+    maxTiltDeg: number;
+    curve: number;
+    maxSpeed: number;
+    smoothing: number;
+  }
+> = {
+  low: {
+    label: '柔和',
+    deadzone: 4.8,
+    maxTiltDeg: 38,
+    curve: 1.85,
+    maxSpeed: 92,
+    smoothing: 4.2,
+  },
+  medium: {
+    label: '適中',
+    deadzone: 3.8,
+    maxTiltDeg: 34,
+    curve: 1.65,
+    maxSpeed: 128,
+    smoothing: 5.2,
+  },
+  high: {
+    label: '靈敏',
+    deadzone: 2.8,
+    maxTiltDeg: 28,
+    curve: 1.45,
+    maxSpeed: 175,
+    smoothing: 6.8,
+  },
+};
 
 export interface LiveHudSnapshot {
   elapsedMs: number;
