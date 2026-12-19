@@ -36,7 +36,10 @@ jobs:
           fi
 
       - name: Build Vite app
-        run: npm run build
+        run: npm run build -- --base="/${{ github.event.repository.name }}/"
+
+      - name: Add .nojekyll
+        run: touch ./dist/.nojekyll
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
